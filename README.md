@@ -102,6 +102,25 @@ Only LEDs change:
 
 Firmware without this command answers NAK 1.
 
+### dPMR (experimental, `MODE_DPMR`)
+
+dPMR ([ETSI TS 102 658](https://www.etsi.org/deliver/etsi_ts/102600_102699/102658/02.06.01_60/ts_102658v020601p.pdf)) has the physical layer of NXDN 4800: 4FSK at 2400 symbols/s, ±1050/±350 Hz, so it uses the NXDN filters and levels. The modem finds the frame syncs and passes whole frames, syncs included, between the radio and the host; everything above that (the CCH, the header messages, the Channel Code, the call procedures, Mode 1 or Mode 2) is the host's. The numbers are those of the `dPMR` branch of G4KLX's repository. A host that does not set the enable bit never sees any of this, so older hosts are not affected.
+
+| | |
+|---|---|
+| Capability | `GET_VERSION` byte 4, bit `0x80` |
+| Enable | `SET_CONFIG` mode byte (`data[1]`), bit `0x80` |
+| TX level, TX hang | `SET_CONFIG` `data[18]` and `data[24]` (both reserved and sent as 0 until now) |
+| Mode | `STATE_DPMR` = 8; `GET_STATUS` byte 16 is the space in the TX queue, in frames |
+| `0x35` header | a flag byte, then the 39 byte header frame (FS1, MI0, CC, MI1) |
+| `0x36` data | a flag byte, then the 48 byte payload frame (FS2 or CC, CCH, 4 TCH) |
+| `0x38` end | a flag byte, then the 12 byte end frame (FS3, END) |
+| `0x37` lost | modem to host only, no data |
+
+From the modem the flag byte is `01` when the frame's sync was seen and `00` for a payload frame carrying the Channel Code, or one whose FS2 was missed; RSSI follows the frame when `SEND_RSSI_DATA` is set. To the modem the flag byte is ignored. The modem puts the 72 bit preamble before each header, and sends the TX delay as preamble.
+
+FS2 and FS3 are only looked for in payload frames 1 and 3 of each superframe: Channel Code 28 (`7D 5F F5`) is one bit from FS3 and Channel Code 3 is two bits from FS2. Packet data (type 3, FS4) is not handled. `USE_DPMR_TX_SINC` (default) shapes the transmitted signal as for NXDN, which matches the receiver of the specification; `USE_DPMR_BOXCAR` swaps the receive filter for the NXDN boxcar. dPMR has no LED of its own and lights NXDN's (the YSF and P25 LEDs with `USE_ALTERNATE_NXDN_LEDS`), and NXDN's mode pins. Use NXDN calibration to set the dPMR TX level, the deviation is the same.
+
 ## Building
 
 The build needs the ARM GCC toolchain, `make`, `git`, `jq` and the [STM32F4XX_Lib](https://github.com/juribeparada/STM32F4XX_Lib) and [STM32F7XX_Lib](https://github.com/juribeparada/STM32F7XX_Lib) submodules. To build every board as CI does, in Docker:
@@ -118,7 +137,7 @@ The images, `firmware.json` and `SHA256SUMS` are written to `dist/`. Only commit
 
 # Introduction
 
-This is the source code of the MMDVM firmware that supports D-Star, DMR, System Fusion, P25, NXDN, POCSAG, and FM modes.
+This is the source code of the MMDVM firmware that supports D-Star, DMR, System Fusion, P25, NXDN, dPMR (experimental), POCSAG, and FM modes.
 
 It runs on the Arduino Due, the ST-Micro STM32F4xxx and STM32F7xxx processors, as well as the Teensy 3.5/3.6. What these platforms have in common is the use of an ARM Cortex-M3, M4, or M7 processors with a minimum clock speed greater of 80 MHz, and access to at least one analogue to digital converter, one digital to analogue converter, as well as a number of GPIO pins.
 

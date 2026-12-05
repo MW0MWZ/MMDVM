@@ -38,6 +38,15 @@
 #define MODE_NXDN
 #define USE_NXDN_BOXCAR
 
+// Enable dPMR (ETSI TS 102 658) support. The receive filter is the root raised cosine and
+// inverse sinc of the specification, the boxcar filter is offered as for NXDN.
+#define MODE_DPMR
+// #define USE_DPMR_BOXCAR
+// The transmit shaping. With this, dPMR is sent as NXDN is (root raised cosine and sinc), which
+// matches the inverse sinc in the receiver of the specification. Without it, root raised cosine only,
+// the transmitter of the specification as drawn.
+#define USE_DPMR_TX_SINC
+
 // Enable POCSAG support.
 #define MODE_POCSAG
 
@@ -115,6 +124,8 @@
 
 // Use the D-Star and YSF LEDs for FM
 #define USE_ALTERNATE_FM_LEDS
+
+// dPMR has no LED of its own, it lights the NXDN LED (or LEDs, with USE_ALTERNATE_NXDN_LEDS) and NXDN's mode pins.
 
 #endif
 
