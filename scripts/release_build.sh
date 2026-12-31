@@ -161,8 +161,17 @@ while read -r entry; do
 		       description: $description,
 		       hwtype: ($description | capture("^(?<h>MMDVM( [^ ]+)?) [0-9]{8} ").h),
 		       tcxo: ($description | capture(" [0-9]{8} (?<t>.*) GitID #").t),
-		       flash: [($entry.flash // [])[] | . + {address: "0x08000000"}]}]' <<<"$boards")
+		       flash: [($entry.flash // [])[] | . + {address: "0x08000000"}]}
+		      + (if $entry.pcb then {pcb: $entry.pcb} else {} end)]' <<<"$boards")
 done < <(jq -c '.boards[]' <<<"$MAP")
+
+# Boards that are one board with different MCUs (pcb): Pi-Star tells them
+# apart by the MCU alone, so each must have another
+samechip=$(jq -r '[.[] | select(.pcb)] | group_by(.pcb + " " + .mcu) | map(select(length > 1) | map(.id) | join(", ")) | .[]' <<<"$boards")
+if [ -n "$samechip" ]; then
+	echo "boards.json: boards with the same pcb and MCU: $samechip" >&2
+	exit 1
+fi
 
 jq -n --arg release "$RELEASE" --arg version "$VERSION" --argjson prerelease "$PRERELEASE" --arg commit "$COMMIT" --arg gitid "$SHORT" \
 	--arg built "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson boards "$boards" \
