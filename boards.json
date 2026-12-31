@@ -33,7 +33,7 @@
   ],
   "_teensy": [
     "Teensy boards, built with Teensyduino (arduino-cli and PJRC's teensy:avr core) by scripts/teensy_build.sh: fqbn is the board and its options, mcu what Teensyduino builds for (and the Teensy's USB device version says), define / undefine as for the boards above.",
-    "They are not in firmware.json yet: Pi-Star cannot flash a Teensy (its HalfKay bootloader) yet, and a manifest entry it does not know would refuse the whole release. Each build is an <id>.hex (what the Teensy Loader takes) and <id>.bin, with teensy.json and SHA256SUMS.",
+    "They are released in teensy.json (firmware.json's layout, family MMDVM-Teensy, flashed with halfkay: the Teensy's own USB bootloader), not in firmware.json, which Pi-Star versions that cannot flash a Teensy refuse whole if a board in it is flashed with a tool they do not know. Each build is an <id>.bin (what Pi-Star writes) and <id>.hex (what PJRC's Teensy Loader takes).",
     "The Micro-Node MN-5000 is a Teensy 3.6 or 3.2 with a 12 MHz oscillator on pin 13 (EXTERNAL_OSC, Config.h's default). The Teensy 3.2's 64 KB of RAM has no room for dPMR with the other modes, and it runs at 96 MHz (its overclock: MMDVM needs more than 80 MHz)."
   ],
   "teensy": [

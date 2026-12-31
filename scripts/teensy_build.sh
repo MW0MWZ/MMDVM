@@ -4,7 +4,10 @@
 # with Teensyduino, and writes teensy.json and SHA256SUMS beside the
 # images.
 #
-#   scripts/teensy_build.sh <output dir>
+#   scripts/teensy_build.sh <output dir> [release tag]
+#
+# The release tag is release_build.sh's (it must match Version.h); without
+# one the build is named v<VERSION>-g<commit>, as there.
 #
 # Each board is built from the committed tree (HEAD), copied out, with only
 # its define / undefine applied to Config.h, and GitVersion.h written as
@@ -12,7 +15,12 @@
 # "GitID #<commit>" as the STM32 builds do. Each gives <id>.hex (what the
 # Teensy Loader takes) and <id>.bin (the same image, from address 0).
 #
-# These are not in firmware.json (see boards.json's _teensy).
+# teensy.json is laid out as firmware.json is (format 1), with family
+# "MMDVM-Teensy": each board's image is its .bin, flashed with "halfkay"
+# (the Teensy's own USB bootloader). They are kept out of firmware.json,
+# which Pi-Star versions that cannot flash a Teensy refuse whole if a board
+# in it is flashed with a tool they do not know; versions that can read
+# both.
 #
 # Fails when a Teensy board's id is used twice (or by an STM32 board), or
 # two boards with the same pcb have the same MCU.
@@ -22,7 +30,8 @@
 
 set -euo pipefail
 
-OUT=$(realpath -m "${1:?usage: $0 <output dir>}")
+OUT=$(realpath -m "${1:?usage: $0 <output dir> [release tag]}")
+TAG=${2:-}
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 COMMIT=$(git -C "$SRC" rev-parse HEAD)
 SHORT=$(git -C "$SRC" rev-parse --short HEAD)
@@ -31,6 +40,18 @@ DATE=$(git -C "$SRC" show "$COMMIT:Version.h" | sed -nE 's/^#define[[:space:]]+V
 if [ -z "$DATE" ]; then
 	echo "Version.h: no VERSION" >&2
 	exit 1
+fi
+VERSION="v$DATE"
+PRERELEASE=true
+if [ -n "$TAG" ]; then
+	if [[ ! $TAG =~ ^$VERSION(-[A-Za-z0-9][A-Za-z0-9.]*)?$ ]]; then
+		echo "Tag $TAG does not match the firmware version $VERSION (Version.h): use $VERSION or $VERSION-<suffix>" >&2
+		exit 1
+	fi
+	[ "$TAG" = "$VERSION" ] && PRERELEASE=false
+	RELEASE=$TAG
+else
+	RELEASE="$VERSION-g$SHORT"
 fi
 
 # The map: unique ids (with the STM32 boards'), and each pcb's MCUs apart
@@ -97,19 +118,22 @@ while read -r entry; do
 		--arg bin "$id.bin" --arg binsha "$(sha256sum "$OUT/$id.bin" | cut -d' ' -f1)" \
 		--argjson size "$(stat -c %s "$OUT/$id.bin")" \
 		'. + [{id: $entry.id, name: $entry.name, fqbn: $entry.fqbn, mcu: $entry.mcu,
-		       file: $hex, sha256: $hexsha, bin: $bin, bin_sha256: $binsha, size: $size,
+		       file: $bin, size: $size, sha256: $binsha, hex: $hex, hex_sha256: $hexsha,
 		       description: $description,
-		       tcxo: ($description | capture(" [0-9]{8} (?<t>.*) GitID #").t)}
+		       hwtype: ($description | capture("^(?<h>MMDVM( [^ ]+)?) [0-9]{8} ").h),
+		       tcxo: ($description | capture(" [0-9]{8} (?<t>.*) GitID #").t),
+		       flash: [{tool: "halfkay", address: "0x00000000"}]}
 		      + (if $entry.pcb then {pcb: $entry.pcb} else {} end)]' <<<"$boards")
 done < <(jq -c '.teensy[]' <<<"$MAP")
 
-jq -n --arg version "v$DATE" --arg commit "$COMMIT" --arg gitid "$SHORT" --arg core "$core" \
+jq -n --arg release "$RELEASE" --arg version "$VERSION" --argjson prerelease "$PRERELEASE" \
+	--arg commit "$COMMIT" --arg gitid "$SHORT" --arg core "$core" \
 	--arg built "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson boards "$boards" \
-	'{format: 1, family: "MMDVM-Teensy", version: $version, commit: $commit, gitid: $gitid, teensyduino: $core, built: $built, boards: $boards}' \
+	'{format: 1, family: "MMDVM-Teensy", release: $release, version: $version, prerelease: $prerelease, commit: $commit, gitid: $gitid, teensyduino: $core, built: $built, boards: $boards}' \
 	> "$OUT/teensy.json"
 
 (cd "$OUT" && sha256sum -- *.hex *.bin teensy.json > SHA256SUMS)
 
 echo
-jq -r '"\(.version), GitID \(.gitid), teensy:avr \(.teensyduino)"' "$OUT/teensy.json"
+jq -r '"\(.release) (version \(.version), prerelease \(.prerelease)), GitID \(.gitid), teensy:avr \(.teensyduino)"' "$OUT/teensy.json"
 jq -r '.boards[] | "\(.file)\t\(.mcu)\t\(.size) bytes\t\(.description)"' "$OUT/teensy.json"

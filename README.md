@@ -14,7 +14,7 @@ This is Pi-Star's fork of [G4KLX's MMDVM](https://github.com/g4klx/MMDVM), the f
 |---|---|
 | [`boards.json`](boards.json) | The board map: each board by the name Pi-Star knows it by (the ids from Pi-Star 4's `pistar-modemupgrade`, plus aliases), the Makefile target it is built with, the MCU crystal where it is not the target's default, any `Config.h` options set or cleared for it, and the ways it can be flashed. |
 | [`scripts/release_build.sh`](scripts/release_build.sh) | Builds every board in `boards.json` from the committed tree, then writes `<id>.bin` per board, `firmware.json` and `SHA256SUMS`. |
-| [`scripts/teensy_build.sh`](scripts/teensy_build.sh) | Builds the Teensy boards in `boards.json` with Teensyduino, then writes `<id>.hex` and `<id>.bin` per board, `teensy.json` and `SHA256SUMS`. |
+| [`scripts/teensy_build.sh`](scripts/teensy_build.sh) | Builds the Teensy boards in `boards.json` with Teensyduino, then writes `<id>.bin` and `<id>.hex` per board, `teensy.json` and `SHA256SUMS`. |
 | [`.github/workflows/firmware.yml`](.github/workflows/firmware.yml) | Runs the build on every push and pull request, and publishes a release when a version is tagged. |
 
 The build fails when a Makefile board target is not used by any board in `boards.json`, so a board added upstream is never silently left out. It also fails when a board names a target that does not exist, or a name is used twice.
@@ -58,7 +58,7 @@ A board made with more than one MCU has an entry per MCU, with the same `pcb` (t
 | `rpt_mn5000_teensy36` | Micro-Node MN-5000 (Teensy 3.6, MK66FX1M0) | `teensy36`, 180 MHz | all |
 | `rpt_mn5000_teensy32` | Micro-Node MN-5000 (Teensy 3.2, MK20DX256) | `teensy31`, 96 MHz | all but dPMR |
 
-These are in `boards.json`'s `teensy` list, built with Teensyduino by [`scripts/teensy_build.sh`](scripts/teensy_build.sh), and uploaded by CI as the `teensy-firmware` artifact: `<id>.hex` for the Teensy Loader, `<id>.bin`, `teensy.json` and `SHA256SUMS`. They are not in releases or `firmware.json` yet, as Pi-Star cannot flash a Teensy yet. Pi-Star tells the Teensy models apart by their USB device version.
+These are in `boards.json`'s `teensy` list, built with Teensyduino by [`scripts/teensy_build.sh`](scripts/teensy_build.sh), and released beside the STM32 boards: `<id>.bin` per board (what Pi-Star writes, through the Teensy's own USB bootloader), `<id>.hex` (for PJRC's Teensy Loader) and `teensy.json`, with the release's `SHA256SUMS` covering them. `teensy.json` is laid out as `firmware.json` is, with the family `MMDVM-Teensy` and every board flashed with `halfkay`. It is a file of its own because Pi-Star versions that cannot flash a Teensy refuse a whole `firmware.json` that has a board flashed with a tool they do not know. Pi-Star tells the Teensy models apart by their USB device version.
 
 The MN-5000 has a 12 MHz oscillator on pin 13 (`EXTERNAL_OSC`, `Config.h`'s default). A Teensy 3.2 has 64 KB of RAM, with no room for dPMR beside the other modes, so the build stops with a message if `MODE_DPMR` is left on for it. It runs at 96 MHz, its overclock, as MMDVM needs more than 80 MHz.
 
@@ -66,9 +66,10 @@ The MN-5000 has a 12 MHz oscillator on pin 13 (`EXTERNAL_OSC`, `Config.h`'s defa
 
 Each [release](https://github.com/MW0MWZ/MMDVM/releases) carries:
 
-- `<id>.bin` for every board in `boards.json` (for example `rpt_mmdvm_pi.bin`, `rpt_zum-1.0.bin`, `rpt_mmdvm_hat.bin`).
+- `<id>.bin` for every STM32 board in `boards.json` (for example `rpt_mmdvm_pi.bin`, `rpt_zum-1.0.bin`, `rpt_mmdvm_hat.bin`).
 - `firmware.json`, the manifest (`"format": 1`, `"family": "MMDVM"`). For every board it lists the id, name and aliases, the Makefile target, MCU and crystal, the image file, size and SHA-256, and the exact version string the image reports to MMDVM-Host (which ends `GitID #<commit>`). It also gives the hardware type and TCXO the image reports, and each way it can be flashed (from `0x08000000`).
-- `SHA256SUMS`, covering the images and the manifest.
+- `<id>.bin` and `<id>.hex` for every Teensy board, and `teensy.json`, their manifest, laid out as `firmware.json` is (`"family": "MMDVM-Teensy"`, each board flashed with `halfkay`, from `0x00000000`).
+- `SHA256SUMS`, covering the images and both manifests.
 
 To check a release by hand: `sha256sum -c SHA256SUMS`.
 

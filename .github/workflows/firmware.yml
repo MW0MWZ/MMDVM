@@ -1,9 +1,9 @@
-# Builds the firmware for every board in boards.json on each push (the
-# Teensy boards as a CI artifact only). A tag of the firmware's version
-# (Version.h, with a v) publishes the STM32 images,
-# firmware.json (the manifest Pi-Star upgrades from) and SHA256SUMS as a
-# GitHub release: v<VERSION> is a release, v<VERSION>-<suffix> (-beta,
-# -test, ...) a pre-release.
+# Builds the firmware for every board in boards.json on each push. A tag
+# of the firmware's version (Version.h, with a v) publishes the images,
+# firmware.json and teensy.json (the manifests Pi-Star upgrades from: the
+# STM32 boards, and the Teensy boards) and SHA256SUMS as a GitHub release:
+# v<VERSION> is a release, v<VERSION>-<suffix> (-beta, -test, ...) a
+# pre-release.
 name: Firmware
 
 on:
@@ -42,8 +42,7 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # The Teensy boards (boards.json's "teensy"), built with Teensyduino. A
-  # CI artifact only: they are not in the release or firmware.json yet
+  # The Teensy boards (boards.json's "teensy"), built with Teensyduino
   teensy:
     runs-on: ubuntu-24.04
     container: debian:bookworm-slim
@@ -73,7 +72,7 @@ jobs:
       - name: Build every Teensy board
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          scripts/teensy_build.sh dist-teensy
+          scripts/teensy_build.sh dist-teensy "${{ github.ref_type == 'tag' && github.ref_name || '' }}"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -83,7 +82,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, teensy]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -93,13 +92,32 @@ jobs:
           name: firmware
           path: dist
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: teensy-firmware
+          path: dist-teensy
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          (cd dist-teensy && sha256sum -c SHA256SUMS)
+          (cd dist && sha256sum -c SHA256SUMS)
+          # One SHA256SUMS for the release: the Teensy files' names are
+          # their own (rpt_*teensy*, .hex, teensy.json)
+          for f in dist-teensy/*; do
+            [ "$(basename "$f")" = SHA256SUMS ] && continue
+            if [ -e "dist/$(basename "$f")" ]; then
+              echo "$(basename "$f") is in both builds" >&2
+              exit 1
+            fi
+            cp "$f" dist/
+          done
+          cat dist-teensy/SHA256SUMS >> dist/SHA256SUMS
           cd dist
           sha256sum -c SHA256SUMS
+          [ "$(jq -r .gitid teensy.json)" = "$(jq -r .gitid firmware.json)" ]
           gitid=$(jq -r .gitid firmware.json)
           version=$(jq -r .version firmware.json)
           if [ "$(jq -r .prerelease firmware.json)" = true ]; then
@@ -107,14 +125,14 @@ jobs:
           else
             kind=(--latest)
           fi
-          notes="MMDVM firmware ${version#v} for every STM32 board the Makefile builds, from ${gitid}.
+          notes="MMDVM firmware ${version#v} for every STM32 board the Makefile builds, and the Teensy boards, from ${gitid}.
 
-          Each board reports \`GitID #${gitid}\` in its version string. firmware.json maps every board (by its Pi-Star id, from boards.json) to its image, with its Makefile target, MCU, crystal, what it reports, how it can be flashed and its SHA-256; SHA256SUMS covers the images and the manifest."
+          Each board reports \`GitID #${gitid}\` in its version string. firmware.json maps every STM32 board (by its Pi-Star id, from boards.json) to its image, with its Makefile target, MCU, crystal, what it reports, how it can be flashed and its SHA-256. teensy.json does the same for the Teensy boards, built with Teensyduino: each has a .bin and a .hex (for the Teensy Loader). SHA256SUMS covers the images and both manifests."
           # A re-run of the same tag replaces the release's files
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" "${kind[@]}" --notes "$notes"
-            gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber -- *.bin firmware.json SHA256SUMS
+            gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber -- *.bin *.hex firmware.json teensy.json SHA256SUMS
           else
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" "${kind[@]}" --notes "$notes" \
-              -- *.bin firmware.json SHA256SUMS
+              -- *.bin *.hex firmware.json teensy.json SHA256SUMS
           fi
