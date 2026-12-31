@@ -38,6 +38,11 @@
 #error "Unknown processor type"
 #endif
 
+// The Teensy 3.1/3.2 (64 KB of RAM) has no room for dPMR with the other modes
+#if defined(__MK20DX256__) && defined(MODE_DPMR)
+#error "dPMR does not fit in the RAM of a Teensy 3.1/3.2, comment out MODE_DPMR in Config.h"
+#endif
+
 #include <arm_math.h>
 
 enum MMDVM_STATE {

@@ -14,6 +14,7 @@ This is Pi-Star's fork of [G4KLX's MMDVM](https://github.com/g4klx/MMDVM), the f
 |---|---|
 | [`boards.json`](boards.json) | The board map: each board by the name Pi-Star knows it by (the ids from Pi-Star 4's `pistar-modemupgrade`, plus aliases), the Makefile target it is built with, the MCU crystal where it is not the target's default, any `Config.h` options set or cleared for it, and the ways it can be flashed. |
 | [`scripts/release_build.sh`](scripts/release_build.sh) | Builds every board in `boards.json` from the committed tree, then writes `<id>.bin` per board, `firmware.json` and `SHA256SUMS`. |
+| [`scripts/teensy_build.sh`](scripts/teensy_build.sh) | Builds the Teensy boards in `boards.json` with Teensyduino, then writes `<id>.hex` and `<id>.bin` per board, `teensy.json` and `SHA256SUMS`. |
 | [`.github/workflows/firmware.yml`](.github/workflows/firmware.yml) | Runs the build on every push and pull request, and publishes a release when a version is tagged. |
 
 The build fails when a Makefile board target is not used by any board in `boards.json`, so a board added upstream is never silently left out. It also fails when a board names a target that does not exist, or a name is used twice.
@@ -25,7 +26,8 @@ The build fails when a Makefile board target is not used by any board in `boards
 | `rpt_mmdvm_pi` | MMDVM-Pi (STM32F446) | `pi` | stm32flash (GPIO 20/21) |
 | `rpt_zum-0.9` | ZUM Radio-MMDVM for Pi v0.9 | `pi` | stm32flash (GPIO 20/21) |
 | `rpt_mmdvm_pi-f722` | MMDVM-Pi (STM32F722) | `pi-f722` | stm32flash (GPIO 20/21) |
-| `rpt_zum-1.0` | ZUM Radio-MMDVM for Pi v1.0 | `pi-f722` | stm32flash (GPIO 20/21) |
+| `rpt_zum-1.0` | ZUM Radio-MMDVM for Pi v1.0 (STM32F722) | `pi-f722` | stm32flash (GPIO 20/21) |
+| `rpt_zum-1.0-f446` | ZUM Radio-MMDVM for Pi v1.0 (STM32F446) | `pi` | stm32flash (GPIO 20/21) |
 | `rpt_mmdvm_f4m` | MMDVM-F4M Pi-Hat (F0DEI) | `f4m` | stm32flash (GPIO 20/21) |
 | `rpt_mmdvm_f7m` | MMDVM-F7M Pi-Hat (F0DEI) | `f7m` | stm32flash (GPIO 20/21) |
 | `rpt_mmdvm_hat` (also `rpt_mmdvm_hat-0.2`, `rpt_mmdvm_hat-0.3`) | MMDVM_RPT_Hat v0.2 / v0.3 (F0DEI, DB9MAT, DF2ET) | `rpt_hat` | stm32flash (GPIO 20/21) |
@@ -47,6 +49,19 @@ Boards that share a target, crystal and options share an image. The ZUM Radio bo
 
 MMDVM firmware does not name the board in its version string (only the DRCC and Repeater Builder builds do), so Pi-Star asks which board a modem is, once. What the modem reports narrows the choice.
 
+A board made with more than one MCU has an entry per MCU, with the same `pcb` (the MMDVM-Pi, the ZUM Radio v1.0, the STM32-DVM-MTR2K / MASTR3). Pi-Star reads the MCU from the STM32's bootloader and picks the entry for it. The build fails when two boards with the same `pcb` have the same MCU.
+
+### Teensy boards
+
+| Pi-Star id | Board | Teensyduino board | Modes |
+|---|---|---|---|
+| `rpt_mn5000_teensy36` | Micro-Node MN-5000 (Teensy 3.6, MK66FX1M0) | `teensy36`, 180 MHz | all |
+| `rpt_mn5000_teensy32` | Micro-Node MN-5000 (Teensy 3.2, MK20DX256) | `teensy31`, 96 MHz | all but dPMR |
+
+These are in `boards.json`'s `teensy` list, built with Teensyduino by [`scripts/teensy_build.sh`](scripts/teensy_build.sh), and uploaded by CI as the `teensy-firmware` artifact: `<id>.hex` for the Teensy Loader, `<id>.bin`, `teensy.json` and `SHA256SUMS`. They are not in releases or `firmware.json` yet, as Pi-Star cannot flash a Teensy yet. Pi-Star tells the Teensy models apart by their USB device version.
+
+The MN-5000 has a 12 MHz oscillator on pin 13 (`EXTERNAL_OSC`, `Config.h`'s default). A Teensy 3.2 has 64 KB of RAM, with no room for dPMR beside the other modes, so the build stops with a message if `MODE_DPMR` is left on for it. It runs at 96 MHz, its overclock, as MMDVM needs more than 80 MHz.
+
 ## Releases
 
 Each [release](https://github.com/MW0MWZ/MMDVM/releases) carries:
@@ -59,7 +74,7 @@ To check a release by hand: `sha256sum -c SHA256SUMS`.
 
 Releases are tagged with the firmware's version from [`Version.h`](Version.h), a date, with a `v`:
 
-- `v<VERSION>` (for example `v20261123`) is a release, and becomes the latest release.
+- `v<VERSION>` (for example `v20261230`) is a release, and becomes the latest release.
 - `v<VERSION>-<suffix>` is a pre-release: `-test` while a change is being tried, `-beta` once it works.
 
 A tag that does not match `Version.h` fails the build. Builds that are not tagged are named `v<VERSION>-g<commit>`.
@@ -115,6 +130,18 @@ The build needs the ARM GCC toolchain, `make`, `git`, `jq` and the [STM32F4XX_Li
       scripts/release_build.sh dist'
 
 The images, `firmware.json` and `SHA256SUMS` are written to `dist/`. Only committed changes are built. To build one board by hand, run `make <target>` (see the Makefile and [BUILD.txt](BUILD.txt)).
+
+The Teensy boards need [arduino-cli](https://arduino.github.io/arduino-cli/) with PJRC's `teensy:avr` core (the versions are pinned in the workflow):
+
+    docker run --rm -v "$PWD":/src -w /src debian:bookworm-slim bash -c '
+      apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git jq binutils
+      curl -fsSL https://github.com/arduino/arduino-cli/releases/download/v1.1.1/arduino-cli_1.1.1_Linux_64bit.tar.gz |
+        tar -xz -C /usr/local/bin arduino-cli
+      arduino-cli config init
+      arduino-cli config set board_manager.additional_urls https://www.pjrc.com/teensy/package_teensy_index.json
+      arduino-cli core update-index && arduino-cli core install teensy:avr@1.59.0
+      git config --global --add safe.directory /src
+      scripts/teensy_build.sh dist-teensy'
 
 # Introduction
 

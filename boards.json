@@ -30,5 +30,14 @@
     {"id": "rpt_nucleo-64-arduino", "name": "Nucleo-64 STM32F446RE (Arduino header)", "target": "nucleo", "define": ["STM32F4_NUCLEO_ARDUINO_HEADER"], "flash": [{"tool": "st-flash"}]},
     {"id": "rpt_nucleo-144", "name": "Nucleo-144 STM32F767ZI", "target": "f767", "flash": [{"tool": "st-flash"}, {"tool": "stm32flash", "gpio": {"boot0": 20, "reset": 21}}]},
     {"id": "rpt_discovery", "name": "STM32F4-Discovery", "target": "dis", "flash": [{"tool": "st-flash"}]}
+  ],
+  "_teensy": [
+    "Teensy boards, built with Teensyduino (arduino-cli and PJRC's teensy:avr core) by scripts/teensy_build.sh: fqbn is the board and its options, mcu what Teensyduino builds for (and the Teensy's USB device version says), define / undefine as for the boards above.",
+    "They are not in firmware.json yet: Pi-Star cannot flash a Teensy (its HalfKay bootloader) yet, and a manifest entry it does not know would refuse the whole release. Each build is an <id>.hex (what the Teensy Loader takes) and <id>.bin, with teensy.json and SHA256SUMS.",
+    "The Micro-Node MN-5000 is a Teensy 3.6 or 3.2 with a 12 MHz oscillator on pin 13 (EXTERNAL_OSC, Config.h's default). The Teensy 3.2's 64 KB of RAM has no room for dPMR with the other modes, and it runs at 96 MHz (its overclock: MMDVM needs more than 80 MHz)."
+  ],
+  "teensy": [
+    {"id": "rpt_mn5000_teensy36", "name": "Micro-Node MN-5000 (Teensy 3.6)", "pcb": "mn5000", "fqbn": "teensy:avr:teensy36:usb=serial,speed=180,opt=o2std", "mcu": "MK66FX1M0"},
+    {"id": "rpt_mn5000_teensy32", "name": "Micro-Node MN-5000 (Teensy 3.2)", "pcb": "mn5000", "fqbn": "teensy:avr:teensy31:usb=serial,speed=96,opt=o2std", "mcu": "MK20DX256", "undefine": ["MODE_DPMR"]}
   ]
 }

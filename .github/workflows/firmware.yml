@@ -1,5 +1,6 @@
-# Builds the firmware for every board in boards.json on each push. A tag
-# of the firmware's version (Version.h, with a v) publishes the images,
+# Builds the firmware for every board in boards.json on each push (the
+# Teensy boards as a CI artifact only). A tag of the firmware's version
+# (Version.h, with a v) publishes the STM32 images,
 # firmware.json (the manifest Pi-Star upgrades from) and SHA256SUMS as a
 # GitHub release: v<VERSION> is a release, v<VERSION>-<suffix> (-beta,
 # -test, ...) a pre-release.
@@ -39,6 +40,45 @@ jobs:
         with:
           name: firmware
           path: dist/
+          if-no-files-found: error
+
+  # The Teensy boards (boards.json's "teensy"), built with Teensyduino. A
+  # CI artifact only: they are not in the release or firmware.json yet
+  teensy:
+    runs-on: ubuntu-24.04
+    container: debian:bookworm-slim
+    env:
+      ARDUINO_CLI: 1.1.1
+      ARDUINO_CLI_SHA256: 2b807add5c3a518861bfd4d3e78de9e02b0a2723df3d90386df2200a767349c4
+      TEENSY_CORE: 1.59.0
+    steps:
+      - name: Install arduino-cli and the Teensyduino core
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            curl git jq binutils ca-certificates
+          curl -fsSL -o /tmp/arduino-cli.tgz \
+            "https://github.com/arduino/arduino-cli/releases/download/v${ARDUINO_CLI}/arduino-cli_${ARDUINO_CLI}_Linux_64bit.tar.gz"
+          echo "${ARDUINO_CLI_SHA256}  /tmp/arduino-cli.tgz" | sha256sum -c
+          tar -xzf /tmp/arduino-cli.tgz -C /usr/local/bin arduino-cli
+          arduino-cli config init
+          arduino-cli config set board_manager.additional_urls https://www.pjrc.com/teensy/package_teensy_index.json
+          arduino-cli core update-index
+          arduino-cli core install "teensy:avr@${TEENSY_CORE}"
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Build every Teensy board
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          scripts/teensy_build.sh dist-teensy
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: teensy-firmware
+          path: dist-teensy/
           if-no-files-found: error
 
   release:
